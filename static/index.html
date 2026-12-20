@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud-Based Examination Seating Arrangement</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,"Segoe UI",Arial,sans-serif;background:#f4f6fa;color:#1c2a3f}
+header{background:#1f3a5f;color:#fff;padding:22px 42px}
+header h1{margin:0;font-size:28px} header p{margin:4px 0 0;font-size:15px;opacity:.85}
+main{max-width:1250px;margin:0 auto;padding:26px 42px}
+.card{background:#fff;border:1px solid #dfe5ee;border-radius:14px;padding:26px 30px;margin-bottom:26px}
+.card h2{margin:0 0 16px;font-size:21px}
+label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
+textarea,input{width:100%;font:inherit;padding:11px 14px;border:1px solid #b9c3d6;border-radius:8px}
+textarea{height:262px;font-family:"DejaVu Sans Mono",monospace;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1.1fr;gap:30px}
+.room-row{display:grid;grid-template-columns:1.3fr 1fr auto;gap:10px;margin-bottom:10px}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:11px 22px;cursor:pointer;color:#fff}
+.primary{background:#2e8b57}.ghost{background:#1f3a5f}.del{background:#a33;padding:11px 14px}
+.hint{font-size:13px;color:#5a6a84;margin:8px 0 0}
+#msg{margin-top:16px;padding:12px 16px;border-radius:8px;font-weight:600;display:none}
+#msg.err{display:block;background:#fdeaea;color:#a12626;border:1px solid #efb4b4}
+#msg.ok{display:block;background:#e7f6ec;color:#1f6b3d;border:1px solid #b2dcc0}
+.stats{display:flex;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+.stat{background:#eef3fb;border-radius:10px;padding:10px 18px;font-size:14px}.stat b{font-size:20px;display:block}
+.room{border:2px solid #1f3a5f;border-radius:12px;margin-bottom:22px;overflow:hidden}
+.room h3{margin:0;background:#1f3a5f;color:#fff;padding:11px 18px;font-size:17px;display:flex;justify-content:space-between}
+.seats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px}
+.seat{border-radius:9px;padding:9px 12px;border:1px solid #bcd3f5;background:#eaf2ff}
+.seat small{display:block;color:#5a6a84;font-size:12px}.seat span{font-weight:700;font-size:15px}
+.seat.vacant{background:#f3f3f3;border:1px dashed #b0b0b0}.seat.vacant span{color:#999;font-weight:500}
+</style></head><body>
+<header><h1>Cloud-Based Examination Seating Arrangement</h1>
+<p>Hosted on OpenStack DevStack &middot; Ubuntu VM &middot; TCP 8080</p></header>
+<main>
+<section class="card"><h2>Enter Student USNs and Room Capacity</h2>
+<div class="grid">
+<div><label for="usns">Student USNs (one per line)</label>
+<textarea id="usns">4MH24CA021
+4MH24CA022
+4MH24CA023
+4MH24CA024
+4MH24CA025
+4MH24CA026
+4MH24CA027
+4MH24CA028
+4MH24CA029
+4MH24CA030
+4MH24CA031
+4MH24CA032</textarea><p class="hint" id="count"></p></div>
+<div><label>Rooms and seating capacity</label><div id="rooms"></div>
+<button class="ghost" type="button" onclick="addRoom('',7)">+ Add Room</button>
+<p class="hint">Seats are assigned sequentially: Room 1 is filled first, then the next room.</p></div>
+</div>
+<div style="margin-top:20px"><button class="primary" type="button" onclick="allocate()">Allocate Seats</button></div>
+<div id="msg"></div></section>
+<section class="card" id="result" style="display:none"><h2>Room-wise Seat Allocation</h2>
+<div class="stats" id="stats"></div><div id="chart"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function addRoom(n,c){const d=document.createElement('div');d.className='room-row';
+d.innerHTML='<input class="rn" placeholder="Room name" value="'+n+'"><input class="rc" type="number" min="1" placeholder="Capacity" value="'+c+'"><button class="del" type="button" onclick="this.parentNode.remove()">&times;</button>';
+$('rooms').appendChild(d)}
+function usnList(){return $('usns').value.split(/[\s,]+/).filter(Boolean)}
+function updCount(){$('count').textContent=usnList().length+' USNs entered'}
+$('usns').addEventListener('input',updCount);
+async function allocate(){
+ const rooms=[...document.querySelectorAll('.room-row')].map(r=>({name:r.querySelector('.rn').value,capacity:r.querySelector('.rc').value}));
+ const res=await fetch('/api/allocate',{method:'POST',body:JSON.stringify({usns:usnList(),rooms})});
+ const d=await res.json(), m=$('msg');
+ if(!res.ok){m.className='err';m.textContent='Error '+res.status+': '+d.error;return}
+ m.className='ok';m.textContent='Seats allocated and saved for '+d.students+' students.';render(d)}
+function render(d){
+ $('result').style.display='block';
+ $('stats').innerHTML='<div class="stat"><b>'+d.students+'</b>Students</div><div class="stat"><b>'+d.rooms.length+'</b>Rooms</div><div class="stat"><b>'+d.seats+'</b>Total seats</div><div class="stat"><b>'+d.vacant+'</b>Vacant seats</div>';
+ $('chart').innerHTML=d.rooms.map(r=>'<div class="room"><h3><span>'+r.room+'</span><span>'+r.occupied+' / '+r.capacity+' seats occupied</span></h3><div class="seats">'+
+  r.seats.map(s=>'<div class="seat'+(s.usn?'':' vacant')+'"><small>Seat '+s.seat+'</small><span>'+(s.usn||'Vacant')+'</span></div>').join('')+'</div></div>').join('')}
+addRoom('Room 101',7);addRoom('Room 102',7);updCount();
+</script></body></html>
